@@ -13,6 +13,8 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        # Loads lazy collections for a page of entities in a few IN queries instead of N+1.
+        default_batch_fetch_size: 50
   flyway:
     locations: classpath:db/migration
   mvc:

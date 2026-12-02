@@ -5,6 +5,7 @@ import dev.radut.booking.dto.UserResponse;
 import dev.radut.booking.exception.ResourceNotFoundException;
 import dev.radut.booking.mapper.UserMapper;
 import dev.radut.booking.repository.UserRepository;
+import java.util.Set;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class UserService {
+
+  static final Set<String> SORTABLE_FIELDS = Set.of("id", "email", "fullName", "createdAt");
 
   private final UserRepository userRepository;
   private final UserMapper userMapper;
@@ -30,6 +33,7 @@ public class UserService {
   }
 
   public PageResponse<UserResponse> list(Pageable pageable) {
+    SortableFields.require(pageable, SORTABLE_FIELDS);
     return PageResponse.from(userRepository.findAll(pageable).map(userMapper::toResponse));
   }
 }

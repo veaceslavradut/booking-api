@@ -3,37 +3,16 @@ package dev.radut.booking.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
-import dev.radut.booking.TestcontainersConfiguration;
+import dev.radut.booking.AbstractIntegrationTest;
 import dev.radut.booking.domain.Role;
-import dev.radut.booking.domain.User;
-import dev.radut.booking.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
-class AuthIntegrationTest {
-
-  @Autowired private MockMvcTester mvc;
-  @Autowired private UserRepository userRepository;
-  @Autowired private PasswordEncoder passwordEncoder;
-
-  @AfterEach
-  void cleanUp() {
-    userRepository.deleteAll();
-  }
+class AuthIntegrationTest extends AbstractIntegrationTest {
 
   @Test
   void shouldRegisterCustomer_andLoginWithTheSameCredentials() {
@@ -255,7 +234,7 @@ class AuthIntegrationTest {
   }
 
   @Test
-  void shouldReturnBadRequest_whenSortPropertyIsUnknown() {
+  void shouldRejectSortByUndocumentedField() {
     // given
     saveUser("admin@example.com", "Admin-pass", Role.ADMIN);
     String token = tokenFor("admin@example.com", "Admin-pass");
@@ -263,7 +242,7 @@ class AuthIntegrationTest {
     // when
     MvcTestResult response =
         mvc.get()
-            .uri("/api/users?sort=passwordHashX")
+            .uri("/api/users?sort=passwordHash")
             .header(HttpHeaders.AUTHORIZATION, bearer(token))
             .exchange();
 
@@ -293,13 +272,5 @@ class AuthIntegrationTest {
     return JsonPath.read(
         new String(login.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8),
         "$.accessToken");
-  }
-
-  private void saveUser(String email, String password, Role role) {
-    userRepository.save(new User(email, passwordEncoder.encode(password), "Test User", role));
-  }
-
-  private static String bearer(String token) {
-    return "Bearer " + token;
   }
 }

@@ -1,0 +1,18 @@
+package dev.radut.booking.controller;
+
+import org.springframework.security.core.Authentication;
+
+/** Small helpers for endpoints that answer differently depending on who is asking. */
+final class Callers {
+
+  private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
+
+  private Callers() {}
+
+  /** {@code null} for anonymous callers on public endpoints. */
+  static boolean isAdmin(Authentication authentication) {
+    return authentication != null
+        && authentication.getAuthorities().stream()
+            .anyMatch(authority -> ADMIN_AUTHORITY.equals(authority.getAuthority()));
+  }
+}

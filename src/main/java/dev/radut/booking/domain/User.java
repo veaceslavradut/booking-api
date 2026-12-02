@@ -48,6 +48,10 @@ public class User {
     this.role = role;
   }
 
+  public void changeFullName(String fullName) {
+    this.fullName = fullName;
+  }
+
   public Long getId() {
     return id;
   }

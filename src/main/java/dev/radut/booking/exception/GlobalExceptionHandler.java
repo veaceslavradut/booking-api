@@ -10,8 +10,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationTrustResolver;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -28,15 +33,22 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+  private static final AuthenticationTrustResolver TRUST_RESOLVER =
+      new AuthenticationTrustResolverImpl();
 
   @ExceptionHandler(ResourceNotFoundException.class)
   ProblemDetail handleNotFound(ResourceNotFoundException ex) {
     return problem(HttpStatus.NOT_FOUND, ex.getMessage());
   }
 
-  @ExceptionHandler(EmailAlreadyRegisteredException.class)
-  ProblemDetail handleEmailAlreadyRegistered(EmailAlreadyRegisteredException ex) {
+  @ExceptionHandler(ConflictException.class)
+  ProblemDetail handleConflict(ConflictException ex) {
     return problem(HttpStatus.CONFLICT, ex.getMessage());
+  }
+
+  @ExceptionHandler(InvalidRequestException.class)
+  ProblemDetail handleInvalidRequest(InvalidRequestException ex) {
+    return problem(HttpStatus.BAD_REQUEST, ex.getMessage());
   }
 
   @ExceptionHandler(InvalidCredentialsException.class)
@@ -50,9 +62,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return unauthorized("A valid bearer token is required");
   }
 
+  /**
+   * Method security ({@code @PreAuthorize}) throws inside the controller, so the exception lands
+   * here rather than in the security filter. An anonymous caller still needs a 401 challenge.
+   */
   @ExceptionHandler(AccessDeniedException.class)
-  ProblemDetail handleAccessDenied(AccessDeniedException ex) {
-    return problem(HttpStatus.FORBIDDEN, "You do not have permission to perform this action");
+  ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException ex) {
+    Authentication caller = SecurityContextHolder.getContext().getAuthentication();
+    if (caller == null || TRUST_RESOLVER.isAnonymous(caller)) {
+      return unauthorized("A valid bearer token is required");
+    }
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .body(problem(HttpStatus.FORBIDDEN, "You do not have permission to perform this action"));
+  }
+
+  @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+  ProblemDetail handleOptimisticLock(ObjectOptimisticLockingFailureException ex) {
+    return problem(
+        HttpStatus.CONFLICT, "The resource was changed by another request; reload and retry");
   }
 
   /** An unknown property in a {@code sort} query parameter. */

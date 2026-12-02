@@ -35,6 +35,14 @@ public class SecurityConfig {
             auth ->
                 auth.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login")
                     .permitAll()
+                    // The catalog is public so customers can browse before signing in.
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/services",
+                        "/api/services/{id}",
+                        "/api/staff",
+                        "/api/staff/{id}")
+                    .permitAll()
                     .requestMatchers("/actuator/health/**", "/actuator/info")
                     .permitAll()
                     .requestMatchers(PUBLIC_DOCS)

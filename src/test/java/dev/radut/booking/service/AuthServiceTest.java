@@ -14,21 +14,15 @@ import dev.radut.booking.domain.User;
 import dev.radut.booking.dto.AuthResponse;
 import dev.radut.booking.dto.LoginRequest;
 import dev.radut.booking.dto.RegisterRequest;
-import dev.radut.booking.dto.UserResponse;
-import dev.radut.booking.exception.EmailAlreadyRegisteredException;
 import dev.radut.booking.exception.InvalidCredentialsException;
 import dev.radut.booking.mapper.UserMapper;
 import dev.radut.booking.repository.UserRepository;
-import java.sql.SQLException;
 import java.util.Optional;
-import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,6 +30,7 @@ class AuthServiceTest {
 
   private static final String DUMMY_HASH = "{bcrypt}dummy";
 
+  @Mock private UserAccountService userAccountService;
   @Mock private UserRepository userRepository;
   @Mock private PasswordEncoder passwordEncoder;
   @Mock private TokenService tokenService;
@@ -45,77 +40,25 @@ class AuthServiceTest {
   @BeforeEach
   void setUp() {
     when(passwordEncoder.encode("timing-attack-dummy-password")).thenReturn(DUMMY_HASH);
-    authService = new AuthService(userRepository, passwordEncoder, tokenService, new UserMapper());
+    authService =
+        new AuthService(
+            userAccountService, userRepository, passwordEncoder, tokenService, new UserMapper());
   }
 
   @Test
-  void shouldCreateCustomerWithNormalizedEmailAndHashedPassword_whenRegistering() {
+  void shouldAlwaysRegisterCustomers() {
     // given
-    var request = new RegisterRequest("  Jane.Doe@Example.COM ", "S3cure-pass", " Jane Doe ");
-    when(userRepository.existsByEmail("jane.doe@example.com")).thenReturn(false);
-    when(passwordEncoder.encode("S3cure-pass")).thenReturn("{bcrypt}hash");
-    when(userRepository.saveAndFlush(any(User.class))).thenAnswer(call -> call.getArgument(0));
+    var request = new RegisterRequest("jane@example.com", "S3cure-pass", "Jane Doe");
+    when(userAccountService.createAccount(
+            "jane@example.com", "S3cure-pass", "Jane Doe", Role.CUSTOMER))
+        .thenReturn(new User("jane@example.com", "{bcrypt}hash", "Jane Doe", Role.CUSTOMER));
 
     // when
-    UserResponse response = authService.register(request);
+    var response = authService.register(request);
 
     // then
-    var saved = ArgumentCaptor.forClass(User.class);
-    verify(userRepository).saveAndFlush(saved.capture());
-    assertThat(saved.getValue().getEmail()).isEqualTo("jane.doe@example.com");
-    assertThat(saved.getValue().getPasswordHash()).isEqualTo("{bcrypt}hash");
-    assertThat(saved.getValue().getFullName()).isEqualTo("Jane Doe");
-    assertThat(saved.getValue().getRole()).isEqualTo(Role.CUSTOMER);
-    assertThat(response.email()).isEqualTo("jane.doe@example.com");
     assertThat(response.role()).isEqualTo(Role.CUSTOMER);
-  }
-
-  @Test
-  void shouldRejectRegistration_whenEmailAlreadyExists() {
-    // given
-    var request = new RegisterRequest("JANE@example.com", "S3cure-pass", "Jane Doe");
-    when(userRepository.existsByEmail("jane@example.com")).thenReturn(true);
-
-    // when / then
-    assertThatThrownBy(() -> authService.register(request))
-        .isInstanceOf(EmailAlreadyRegisteredException.class);
-    verify(userRepository, never()).saveAndFlush(any());
-  }
-
-  @Test
-  void shouldRejectRegistration_whenConcurrentRequestWinsUniqueConstraint() {
-    // given
-    var request = new RegisterRequest("jane@example.com", "S3cure-pass", "Jane Doe");
-    when(userRepository.existsByEmail("jane@example.com")).thenReturn(false);
-    when(passwordEncoder.encode("S3cure-pass")).thenReturn("{bcrypt}hash");
-    when(userRepository.saveAndFlush(any(User.class)))
-        .thenThrow(constraintViolation("uq_users_email"));
-
-    // when / then
-    assertThatThrownBy(() -> authService.register(request))
-        .isInstanceOf(EmailAlreadyRegisteredException.class)
-        .hasCauseInstanceOf(DataIntegrityViolationException.class);
-  }
-
-  @Test
-  void shouldRethrowIntegrityViolation_whenAnotherConstraintFails() {
-    // given
-    var request = new RegisterRequest("jane@example.com", "S3cure-pass", "Jane Doe");
-    when(userRepository.existsByEmail("jane@example.com")).thenReturn(false);
-    when(passwordEncoder.encode("S3cure-pass")).thenReturn("{bcrypt}hash");
-    when(userRepository.saveAndFlush(any(User.class)))
-        .thenThrow(constraintViolation("ck_users_email_lower_case"));
-
-    // when / then
-    assertThatThrownBy(() -> authService.register(request))
-        .isInstanceOf(DataIntegrityViolationException.class);
-  }
-
-  private static DataIntegrityViolationException constraintViolation(String constraintName) {
-    return new DataIntegrityViolationException(
-        "could not execute statement",
-        new ConstraintViolationException(
-            "violation", new SQLException("duplicate"), constraintName));
+    assertThat(response.email()).isEqualTo("jane@example.com");
   }
 
   @Test
