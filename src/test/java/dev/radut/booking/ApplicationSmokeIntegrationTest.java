@@ -1,6 +1,7 @@
 package dev.radut.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +41,7 @@ class ApplicationSmokeIntegrationTest {
   @Test
   void shouldReturnProblemDetail_whenEndpointDoesNotExist() {
     // when
-    var response = mvc.get().uri("/api/does-not-exist").exchange();
+    var response = mvc.get().uri("/api/does-not-exist").with(jwt()).exchange();
 
     // then
     assertThat(response).hasStatus(HttpStatus.NOT_FOUND);

@@ -15,6 +15,9 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:-booking}
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
+      JWT_SECRET: ${JWT_SECRET:-}
+      # "demo" seeds demo accounts and allows a random JWT key when JWT_SECRET is empty.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
     ports:
       - "${APP_PORT:-8080}:8080"
 

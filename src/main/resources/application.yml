@@ -18,6 +18,18 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+
+app:
+  security:
+    jwt:
+      # At least 32 characters. Required unless allow-random-secret is true (demo profile).
+      secret: ${JWT_SECRET:}
+      allow-random-secret: false
+      ttl: ${JWT_TTL:PT1H}
 
 server:
   port: ${SERVER_PORT:8080}

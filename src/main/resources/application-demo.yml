@@ -1,0 +1,10 @@
+# Demo profile: seeds demo accounts (and, later, staff and services) on startup.
+spring:
+  flyway:
+    locations: classpath:db/migration, classpath:db/demo
+
+app:
+  security:
+    jwt:
+      # Lets docker compose work without configuration; tokens die on restart.
+      allow-random-secret: true

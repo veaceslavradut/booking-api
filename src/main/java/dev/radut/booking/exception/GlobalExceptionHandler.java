@@ -1,0 +1,98 @@
+package dev.radut.booking.exception;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.core.PropertyReferenceException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+/**
+ * Turns every error into an RFC 7807 {@link ProblemDetail}. Spring MVC exceptions are handled by
+ * the base class. Security exceptions raised in the filter chain are routed here as well (see
+ * {@code ProblemDetailSecurityHandler}), so 401 and 403 responses share the same format.
+ */
+@RestControllerAdvice
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+  private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+  @ExceptionHandler(ResourceNotFoundException.class)
+  ProblemDetail handleNotFound(ResourceNotFoundException ex) {
+    return problem(HttpStatus.NOT_FOUND, ex.getMessage());
+  }
+
+  @ExceptionHandler(EmailAlreadyRegisteredException.class)
+  ProblemDetail handleEmailAlreadyRegistered(EmailAlreadyRegisteredException ex) {
+    return problem(HttpStatus.CONFLICT, ex.getMessage());
+  }
+
+  @ExceptionHandler(InvalidCredentialsException.class)
+  ResponseEntity<ProblemDetail> handleInvalidCredentials(InvalidCredentialsException ex) {
+    return unauthorized(ex.getMessage());
+  }
+
+  @ExceptionHandler(AuthenticationException.class)
+  ResponseEntity<ProblemDetail> handleAuthentication(AuthenticationException ex) {
+    LOG.debug("Authentication failed: {}", ex.getMessage());
+    return unauthorized("A valid bearer token is required");
+  }
+
+  @ExceptionHandler(AccessDeniedException.class)
+  ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+    return problem(HttpStatus.FORBIDDEN, "You do not have permission to perform this action");
+  }
+
+  /** An unknown property in a {@code sort} query parameter. */
+  @ExceptionHandler(PropertyReferenceException.class)
+  ProblemDetail handleUnknownSortProperty(PropertyReferenceException ex) {
+    return problem(HttpStatus.BAD_REQUEST, "Unknown sort property: " + ex.getPropertyName());
+  }
+
+  @ExceptionHandler(Exception.class)
+  ProblemDetail handleUnexpected(Exception ex) {
+    LOG.error("Unexpected error", ex);
+    return problem(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
+  }
+
+  /** Adds a field-to-message map so clients can show errors next to form fields. */
+  @Override
+  protected ResponseEntity<Object> handleMethodArgumentNotValid(
+      MethodArgumentNotValidException ex,
+      HttpHeaders headers,
+      HttpStatusCode status,
+      WebRequest request) {
+    Map<String, String> errors = new LinkedHashMap<>();
+    for (FieldError error : ex.getBindingResult().getFieldErrors()) {
+      errors.putIfAbsent(error.getField(), error.getDefaultMessage());
+    }
+    ProblemDetail body = problem(HttpStatus.BAD_REQUEST, "Request validation failed");
+    body.setProperty("errors", errors);
+    return handleExceptionInternal(ex, body, headers, status, request);
+  }
+
+  /** RFC 9110 requires a {@code WWW-Authenticate} challenge on every 401. */
+  private static ResponseEntity<ProblemDetail> unauthorized(String detail) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+        .body(problem(HttpStatus.UNAUTHORIZED, detail));
+  }
+
+  private static ProblemDetail problem(HttpStatus status, String detail) {
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+    problem.setTitle(status.getReasonPhrase());
+    return problem;
+  }
+}
