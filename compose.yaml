@@ -16,6 +16,9 @@ services:
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
       JWT_SECRET: ${JWT_SECRET:-}
+      BUSINESS_TIME_ZONE: ${BUSINESS_TIME_ZONE:-Europe/Chisinau}
+      SLOT_STEP: ${SLOT_STEP:-PT15M}
+      BOOKING_HORIZON: ${BOOKING_HORIZON:-P90D}
       # "demo" seeds demo accounts and allows a random JWT key when JWT_SECRET is empty.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
     ports:

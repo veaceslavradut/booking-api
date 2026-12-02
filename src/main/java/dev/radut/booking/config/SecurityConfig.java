@@ -41,7 +41,8 @@ public class SecurityConfig {
                         "/api/services",
                         "/api/services/{id}",
                         "/api/staff",
-                        "/api/staff/{id}")
+                        "/api/staff/{id}",
+                        "/api/availability")
                     .permitAll()
                     .requestMatchers("/actuator/health/**", "/actuator/info")
                     .permitAll()

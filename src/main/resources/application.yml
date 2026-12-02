@@ -26,6 +26,13 @@ spring:
         max-page-size: 100
 
 app:
+  business:
+    # Working hours are local times in this zone (an IANA id such as Europe/Chisinau).
+    time-zone: ${BUSINESS_TIME_ZONE:Europe/Chisinau}
+    # Distance between possible start times of a booking.
+    slot-step: ${SLOT_STEP:PT15M}
+    # How far ahead availability can be queried and bookings made.
+    booking-horizon: ${BOOKING_HORIZON:P90D}
   security:
     jwt:
       # At least 32 characters. Required unless allow-random-secret is true (demo profile).
