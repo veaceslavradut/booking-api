@@ -22,10 +22,17 @@ services:
       BOOKING_HORIZON: ${BOOKING_HORIZON:-P90D}
       PAYMENT_CURRENCY: ${PAYMENT_CURRENCY:-eur}
       PAYMENT_HOLD_TIMEOUT: ${PAYMENT_HOLD_TIMEOUT:-PT15M}
+      PAYMENT_HOLD_CHECK_INTERVAL: ${PAYMENT_HOLD_CHECK_INTERVAL:-PT1M}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
       # Empty keys select the fake payment provider.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Empty key: the booking assistant uses its rule-based parser.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
+      ANTHROPIC_TIMEOUT: ${ANTHROPIC_TIMEOUT:-PT10S}
+      ANTHROPIC_MAX_RETRIES: ${ANTHROPIC_MAX_RETRIES:-0}
+      ASSISTANT_REQUESTS_PER_MINUTE: ${ASSISTANT_REQUESTS_PER_MINUTE:-10}
       # "demo" seeds demo accounts and allows a random JWT key when JWT_SECRET is empty.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
     ports:

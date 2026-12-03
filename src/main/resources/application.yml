@@ -1,6 +1,15 @@
 spring:
   application:
     name: booking-api
+  ai:
+    anthropic:
+      # Optional: without a key the booking assistant uses its rule-based parser.
+      api-key: ${ANTHROPIC_API_KEY:}
+      # Short and without retries: the rule-based parser answers if Claude is slow or down.
+      timeout: ${ANTHROPIC_TIMEOUT:PT10S}
+      max-retries: ${ANTHROPIC_MAX_RETRIES:0}
+      chat:
+        model: ${ANTHROPIC_MODEL:claude-opus-5-5}
   task:
     # Runs the async email sending. A bounded queue keeps an SMTP outage from growing memory, and
     # shutdown waits briefly so queued emails are not dropped on a normal restart.
@@ -51,6 +60,9 @@ app:
     slot-step: ${SLOT_STEP:PT15M}
     # How far ahead availability can be queried and bookings made.
     booking-horizon: ${BOOKING_HORIZON:P90D}
+  assistant:
+    # Per user; each request may call the paid AI API.
+    requests-per-minute: ${ASSISTANT_REQUESTS_PER_MINUTE:10}
   notifications:
     # Sender of booking emails.
     from: ${MAIL_FROM:Booking Demo <no-reply@booking.local>}

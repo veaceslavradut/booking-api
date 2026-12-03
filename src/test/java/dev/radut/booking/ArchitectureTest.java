@@ -82,6 +82,32 @@ class ArchitectureTest {
           .should()
           .resideInAPackage(REPOSITORY);
 
+  /** The parsers see only their own types; the service maps them to the catalog. */
+  @ArchTest
+  static final ArchRule assistantParsersAreSelfContained =
+      noClasses()
+          .that()
+          .resideInAPackage("..assistant..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              app("controller"), app("service"), app("repository"), app("domain"), app("dto"));
+
+  /** Payment adapters may use domain enums, but never call back into the application. */
+  @ArchTest
+  static final ArchRule paymentAdaptersDoNotCallTheApplication =
+      noClasses()
+          .that()
+          .resideInAPackage("..payment..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(app("controller"), app("service"), app("repository"), app("dto"));
+
+  /** A package of this application; "..service.." alone would also match com.stripe.service. */
+  private static String app(String layer) {
+    return "dev.radut.booking." + layer + "..";
+  }
+
   @ArchTest
   static final ArchRule entitiesLiveInDomainPackage =
       classes().that().areAnnotatedWith(Entity.class).should().resideInAPackage(DOMAIN);

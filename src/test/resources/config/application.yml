@@ -1,6 +1,14 @@
 # Test-only overrides. Spring Boot reads classpath:/config/application.yml after
 # classpath:/application.yml, so these values win.
+spring:
+  ai:
+    anthropic:
+      # Never call the paid API from tests, even if the developer has the key exported.
+      api-key: ""
 app:
+  assistant:
+    # Tests share user ids across a class; the limiter has its own unit test.
+    requests-per-minute: 1000
   payments:
     allow-fake-provider: true
   security:

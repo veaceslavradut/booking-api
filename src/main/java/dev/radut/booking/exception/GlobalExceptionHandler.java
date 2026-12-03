@@ -48,6 +48,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return problem(HttpStatus.CONFLICT, ex.getMessage());
   }
 
+  @ExceptionHandler(TooManyRequestsException.class)
+  ProblemDetail handleTooManyRequests(TooManyRequestsException ex) {
+    return problem(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+  }
+
   @ExceptionHandler(InvalidRequestException.class)
   ProblemDetail handleInvalidRequest(InvalidRequestException ex) {
     return problem(HttpStatus.BAD_REQUEST, ex.getMessage());
