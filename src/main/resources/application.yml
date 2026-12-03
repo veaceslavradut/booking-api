@@ -33,6 +33,20 @@ app:
     slot-step: ${SLOT_STEP:PT15M}
     # How far ahead availability can be queried and bookings made.
     booking-horizon: ${BOOKING_HORIZON:P90D}
+  payments:
+    # ISO 4217 code in lower case, with two decimal places (eur, usd, gbp, ...).
+    currency: ${PAYMENT_CURRENCY:eur}
+    # How long a new unpaid booking keeps its slot; opening the checkout extends it.
+    hold-timeout: ${PAYMENT_HOLD_TIMEOUT:PT15M}
+    hold-check-interval: ${PAYMENT_HOLD_CHECK_INTERVAL:PT1M}
+    # The fake provider needs an explicit opt-in (the demo profile sets it).
+    allow-fake-provider: false
+    # Base URL of this API as clients see it (payment result pages, fake checkout links).
+    public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
+    stripe:
+      # Empty: the fake provider is used. Only test mode keys (sk_test_...) are accepted.
+      secret-key: ${STRIPE_SECRET_KEY:}
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
   security:
     jwt:
       # At least 32 characters. Required unless allow-random-secret is true (demo profile).

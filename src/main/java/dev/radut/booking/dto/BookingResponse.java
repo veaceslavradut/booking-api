@@ -10,6 +10,8 @@ import java.time.OffsetDateTime;
  * A booking as customers, staff and admins see it. Times are in the business time zone.
  *
  * @param price the price fixed when the booking was made
+ * @param paymentDeadline until when an unpaid booking holds its slot; {@code null} once paid or
+ *     cancelled
  */
 public record BookingResponse(
     long id,
@@ -23,4 +25,6 @@ public record BookingResponse(
     @Schema(example = "2026-12-07T09:00:00+02:00") OffsetDateTime start,
     @Schema(example = "2026-12-07T09:45:00+02:00") OffsetDateTime end,
     @Schema(example = "30.00") BigDecimal price,
+    @Schema(example = "eur") String currency,
+    Instant paymentDeadline,
     Instant createdAt) {}

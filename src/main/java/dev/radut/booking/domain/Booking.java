@@ -50,6 +50,9 @@ public class Booking {
   @Column(nullable = false, precision = 10, scale = 2)
   private BigDecimal price;
 
+  @Column(nullable = false, length = 3)
+  private String currency;
+
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 20)
   private BookingStatus status;
@@ -63,6 +66,10 @@ public class Booking {
 
   @Column(name = "cancelled_at")
   private Instant cancelledAt;
+
+  /** Until when an unpaid booking holds its slot; {@code null} once paid or cancelled. */
+  @Column(name = "hold_expires_at")
+  private Instant holdExpiresAt;
 
   /** A cancellation racing with a payment confirmation fails instead of losing an update. */
   @Version
@@ -79,7 +86,9 @@ public class Booking {
       ServiceOffering service,
       Instant startAt,
       Instant endAt,
-      BigDecimal price) {
+      BigDecimal price,
+      String currency,
+      Instant holdExpiresAt) {
     if (!startAt.isBefore(endAt)) {
       throw new IllegalArgumentException("startAt must be before endAt");
     }
@@ -89,7 +98,33 @@ public class Booking {
     this.startAt = startAt;
     this.endAt = endAt;
     this.price = price;
+    this.currency = currency;
     this.status = BookingStatus.PENDING_PAYMENT;
+    this.holdExpiresAt = holdExpiresAt;
+  }
+
+  public boolean isHoldExpired(Instant now) {
+    return status == BookingStatus.PENDING_PAYMENT && !holdExpiresAt.isAfter(now);
+  }
+
+  /** Keeps the slot while a checkout page is open; a hold is never shortened. */
+  public void extendHold(Instant until) {
+    if (status != BookingStatus.PENDING_PAYMENT) {
+      throw new IllegalStateException("Only an unpaid booking holds its slot");
+    }
+    if (until.isAfter(holdExpiresAt)) {
+      this.holdExpiresAt = until;
+    }
+  }
+
+  /** Records the payment and keeps the slot for good. */
+  public void confirm(String paymentReference) {
+    if (status != BookingStatus.PENDING_PAYMENT) {
+      throw new IllegalStateException("A " + status + " booking cannot be confirmed");
+    }
+    this.status = BookingStatus.CONFIRMED;
+    this.paymentId = paymentReference;
+    this.holdExpiresAt = null;
   }
 
   /** Only bookings that are still pending or confirmed can be cancelled. */
@@ -104,6 +139,7 @@ public class Booking {
     }
     this.status = BookingStatus.CANCELLED;
     this.cancelledAt = now;
+    this.holdExpiresAt = null;
   }
 
   public Long getId() {
@@ -134,6 +170,10 @@ public class Booking {
     return price;
   }
 
+  public String getCurrency() {
+    return currency;
+  }
+
   public BookingStatus getStatus() {
     return status;
   }
@@ -148,5 +188,9 @@ public class Booking {
 
   public Instant getCancelledAt() {
     return cancelledAt;
+  }
+
+  public Instant getHoldExpiresAt() {
+    return holdExpiresAt;
   }
 }

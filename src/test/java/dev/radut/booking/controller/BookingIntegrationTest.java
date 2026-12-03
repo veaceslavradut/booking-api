@@ -4,14 +4,8 @@ import static dev.radut.booking.controller.ServiceOfferingIntegrationTest.idOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.radut.booking.AbstractIntegrationTest;
 import dev.radut.booking.domain.Role;
-import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -19,7 +13,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -29,50 +22,9 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-class BookingIntegrationTest extends AbstractIntegrationTest {
-
-  private static final ZoneId BUSINESS_ZONE = ZoneId.of("Europe/Chisinau");
-  private static final LocalDate DAY = LocalDate.now(BUSINESS_ZONE).plusDays(7);
-  private static final String ALL_WEEK =
-      """
-      {"days":[
-        {"dayOfWeek":"MONDAY","startTime":"09:00","endTime":"17:00"},
-        {"dayOfWeek":"TUESDAY","startTime":"09:00","endTime":"17:00"},
-        {"dayOfWeek":"WEDNESDAY","startTime":"09:00","endTime":"17:00"},
-        {"dayOfWeek":"THURSDAY","startTime":"09:00","endTime":"17:00"},
-        {"dayOfWeek":"FRIDAY","startTime":"09:00","endTime":"17:00"},
-        {"dayOfWeek":"SATURDAY","startTime":"09:00","endTime":"17:00"},
-        {"dayOfWeek":"SUNDAY","startTime":"09:00","endTime":"17:00"}]}""";
+class BookingIntegrationTest extends AbstractBookingIntegrationTest {
 
   @Autowired private JdbcTemplate jdbcTemplate;
-
-  private String admin;
-  private String customer;
-  private long haircutId;
-  private long annaId;
-
-  @BeforeEach
-  void createStaffWithSchedule() {
-    admin = adminToken();
-    customer = customerToken();
-    haircutId =
-        idOf(
-            adminSend(
-                "POST",
-                "/api/services",
-                """
-                {"name":"Haircut","durationMinutes":45,"price":30.00}"""));
-    annaId =
-        idOf(
-            adminSend(
-                "POST",
-                "/api/staff",
-                """
-                {"email":"anna@example.com","password":"Staff-pass","fullName":"Anna",\
-                "serviceIds":[%d]}"""
-                    .formatted(haircutId)));
-    assertThat(adminSend("PUT", "/api/staff/" + annaId + "/working-hours", ALL_WEEK)).hasStatusOk();
-  }
 
   @Test
   void shouldCreatePendingBooking_andRemoveTheSlotFromAvailability() {
@@ -200,8 +152,9 @@ class BookingIntegrationTest extends AbstractIntegrationTest {
     long customerId = userRepository.findByEmail("customer@example.com").orElseThrow().getId();
     String insert =
         """
-        INSERT INTO bookings (customer_id, staff_id, service_id, start_at, end_at, price, status)
-        VALUES (?, ?, ?, ?::timestamptz, ?::timestamptz, 30.00, ?)""";
+        INSERT INTO bookings (customer_id, staff_id, service_id, start_at, end_at, price, currency,
+                              status)
+        VALUES (?, ?, ?, ?::timestamptz, ?::timestamptz, 30.00, 'eur', ?)""";
     jdbcTemplate.update(
         insert, customerId, annaId, haircutId, at("09:00"), at("09:45"), "CONFIRMED");
 
@@ -209,13 +162,7 @@ class BookingIntegrationTest extends AbstractIntegrationTest {
     assertThatThrownBy(
             () ->
                 jdbcTemplate.update(
-                    insert,
-                    customerId,
-                    annaId,
-                    haircutId,
-                    at("09:30"),
-                    at("10:15"),
-                    "PENDING_PAYMENT"))
+                    insert, customerId, annaId, haircutId, at("09:30"), at("10:15"), "CONFIRMED"))
         .isInstanceOf(DataIntegrityViolationException.class)
         .hasMessageContaining("ex_bookings_staff_overlap");
     // a cancelled booking does not hold the slot
@@ -302,45 +249,5 @@ class BookingIntegrationTest extends AbstractIntegrationTest {
     assertThat(schedule).bodyJson().extractingPath("$.length()").isEqualTo(1);
     assertThat(schedule).bodyJson().extractingPath("$[0].customerName").isEqualTo("Test User");
     assertThat(asCustomer).hasStatus(HttpStatus.FORBIDDEN);
-  }
-
-  private String otherCustomer() {
-    return tokenFor(saveUser("other@example.com", "Other-pass", Role.CUSTOMER));
-  }
-
-  private static String at(String time) {
-    return ZonedDateTime.of(DAY, LocalTime.parse(time), BUSINESS_ZONE)
-        .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
-  }
-
-  private String bookingJson(String startAt) {
-    return """
-        {"serviceId":%d,"staffId":%d,"startAt":"%s"}"""
-        .formatted(haircutId, annaId, startAt);
-  }
-
-  private MvcTestResult book(String token, String startAt) {
-    return mvc.post()
-        .uri("/api/bookings")
-        .header(HttpHeaders.AUTHORIZATION, bearer(token))
-        .contentType(MediaType.APPLICATION_JSON)
-        .content(bookingJson(startAt))
-        .exchange();
-  }
-
-  private MvcTestResult cancel(String token, long bookingId) {
-    return mvc.post()
-        .uri("/api/bookings/{id}/cancel", bookingId)
-        .header(HttpHeaders.AUTHORIZATION, bearer(token))
-        .exchange();
-  }
-
-  private MvcTestResult adminSend(String method, String uri, String json) {
-    var request = "PUT".equals(method) ? mvc.put().uri(uri) : mvc.post().uri(uri);
-    return request
-        .header(HttpHeaders.AUTHORIZATION, bearer(admin))
-        .contentType(MediaType.APPLICATION_JSON)
-        .content(json)
-        .exchange();
   }
 }

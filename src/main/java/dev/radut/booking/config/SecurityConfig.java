@@ -35,6 +35,13 @@ public class SecurityConfig {
             auth ->
                 auth.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login")
                     .permitAll()
+                    // Stripe authenticates itself with the Stripe-Signature header instead.
+                    .requestMatchers(HttpMethod.POST, "/api/payments/webhook")
+                    .permitAll()
+                    // Pages Stripe Checkout redirects the customer's browser to.
+                    .requestMatchers(
+                        HttpMethod.GET, "/payment/success.html", "/payment/cancelled.html")
+                    .permitAll()
                     // The catalog is public so customers can browse before signing in.
                     .requestMatchers(
                         HttpMethod.GET,

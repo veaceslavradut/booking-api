@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import dev.radut.booking.config.BusinessProperties;
+import dev.radut.booking.config.PaymentProperties;
 import dev.radut.booking.domain.Booking;
 import dev.radut.booking.domain.BookingStatus;
 import dev.radut.booking.domain.Role;
@@ -54,11 +55,20 @@ class BookingServiceTest {
   private static final long CUSTOMER_ID = 10L;
   private static final long OTHER_CUSTOMER_ID = 11L;
   private static final long STAFF_USER_ID = 20L;
+  private static final PaymentProperties PAYMENTS =
+      new PaymentProperties(
+          "eur",
+          Duration.ofMinutes(15),
+          Duration.ofMinutes(1),
+          "http://localhost:8080",
+          true,
+          new PaymentProperties.Stripe(null, null));
 
   @Mock private BookingRepository bookingRepository;
   @Mock private StaffMemberRepository staffRepository;
   @Mock private UserRepository userRepository;
   @Mock private AvailabilityService availabilityService;
+  @Mock private PaymentService paymentService;
 
   private BookingService bookingService;
   private User customer;
@@ -75,7 +85,9 @@ class BookingServiceTest {
             userRepository,
             availabilityService,
             new BookingMapper(business),
+            paymentService,
             business,
+            PAYMENTS,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     customer = user(CUSTOMER_ID, "cora@example.com", "Cora", Role.CUSTOMER);
@@ -104,7 +116,14 @@ class BookingServiceTest {
   private Booking booking(Instant start) {
     var booking =
         new Booking(
-            customer, anna, haircut, start, start.plus(Duration.ofMinutes(45)), BigDecimal.TEN);
+            customer,
+            anna,
+            haircut,
+            start,
+            start.plus(Duration.ofMinutes(45)),
+            BigDecimal.TEN,
+            "eur",
+            NOW.plus(Duration.ofMinutes(15)));
     ReflectionTestUtils.setField(booking, "id", 100L);
     return booking;
   }
@@ -133,6 +152,8 @@ class BookingServiceTest {
     assertThat(response.end()).hasToString("2026-12-07T09:45+02:00");
     assertThat(response.customerName()).isEqualTo("Cora");
     assertThat(response.staffName()).isEqualTo("Anna");
+    assertThat(response.currency()).isEqualTo("eur");
+    assertThat(response.paymentDeadline()).isEqualTo(NOW.plus(Duration.ofMinutes(15)));
   }
 
   @Test
@@ -303,5 +324,42 @@ class BookingServiceTest {
     // when / then
     assertThatThrownBy(() -> bookingService.scheduleForStaffUser(CUSTOMER_ID, MONDAY, MONDAY))
         .isInstanceOf(ResourceNotFoundException.class);
+  }
+
+  @Test
+  void shouldRefundPaidBooking_whenItIsCancelled() {
+    // given
+    Booking booking = booking(NINE);
+    booking.confirm("pi_1");
+    when(bookingRepository.findWithDetailsById(100L)).thenReturn(Optional.of(booking));
+
+    // when
+    var response = bookingService.cancel(100L, CUSTOMER_ID, false);
+
+    // then
+    verify(paymentService).refundForCancellation(booking);
+    assertThat(response.status()).isEqualTo(BookingStatus.CANCELLED);
+  }
+
+  @Test
+  void shouldNotRefund_whenUnpaidBookingIsCancelled() {
+    // given
+    when(bookingRepository.findWithDetailsById(100L)).thenReturn(Optional.of(booking(NINE)));
+
+    // when
+    bookingService.cancel(100L, CUSTOMER_ID, false);
+
+    // then
+    verify(paymentService, never()).refundForCancellation(any());
+    verify(paymentService).closeOpenCheckouts(any(Booking.class));
+  }
+
+  @Test
+  void shouldReleaseHoldsThatExpiredBeforeNow() {
+    // given
+    when(bookingRepository.cancelExpiredHolds(NOW)).thenReturn(2);
+
+    // when / then
+    assertThat(bookingService.releaseExpiredHolds()).isEqualTo(2);
   }
 }

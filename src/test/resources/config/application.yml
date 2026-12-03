@@ -1,6 +1,8 @@
 # Test-only overrides. Spring Boot reads classpath:/config/application.yml after
 # classpath:/application.yml, so these values win.
 app:
+  payments:
+    allow-fake-provider: true
   security:
     jwt:
       secret: test-only-jwt-secret-with-at-least-32-bytes

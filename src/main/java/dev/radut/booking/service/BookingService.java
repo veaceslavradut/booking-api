@@ -1,7 +1,9 @@
 package dev.radut.booking.service;
 
 import dev.radut.booking.config.BusinessProperties;
+import dev.radut.booking.config.PaymentProperties;
 import dev.radut.booking.domain.Booking;
+import dev.radut.booking.domain.BookingStatus;
 import dev.radut.booking.domain.StaffMember;
 import dev.radut.booking.dto.BookingResponse;
 import dev.radut.booking.dto.CreateBookingRequest;
@@ -15,6 +17,7 @@ import dev.radut.booking.repository.StaffMemberRepository;
 import dev.radut.booking.repository.UserRepository;
 import dev.radut.booking.service.AvailabilityService.DayPlan;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -22,6 +25,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +50,9 @@ public class BookingService {
   private final AvailabilityService availabilityService;
   private final BookingMapper bookingMapper;
   private final ZoneId businessZone;
+  private final PaymentService paymentService;
+  private final Duration holdTimeout;
+  private final String currency;
   private final Clock clock;
 
   public BookingService(
@@ -54,7 +61,9 @@ public class BookingService {
       UserRepository userRepository,
       AvailabilityService availabilityService,
       BookingMapper bookingMapper,
+      PaymentService paymentService,
       BusinessProperties business,
+      PaymentProperties payments,
       Clock clock) {
     this.bookingRepository = bookingRepository;
     this.staffRepository = staffRepository;
@@ -62,12 +71,16 @@ public class BookingService {
     this.availabilityService = availabilityService;
     this.bookingMapper = bookingMapper;
     this.businessZone = business.timeZone();
+    this.paymentService = paymentService;
+    this.holdTimeout = payments.holdTimeout();
+    this.currency = payments.currency();
     this.clock = clock;
   }
 
   /**
    * Books a slot for the customer. The booking waits for payment ({@code PENDING_PAYMENT}) and
-   * keeps the slot taken meanwhile. The service price is copied into the booking.
+   * holds the slot for {@code app.payments.hold-timeout}; unpaid holds are released by {@link
+   * #releaseExpiredHolds()}. The service price is copied into the booking.
    *
    * @throws InvalidRequestException if the start is not one of the slots availability offers
    * @throws ConflictException if the slot is already taken
@@ -98,7 +111,9 @@ public class BookingService {
             plan.service(),
             slot.start(),
             slot.end(),
-            plan.service().getPrice());
+            plan.service().getPrice(),
+            currency,
+            clock.instant().plus(holdTimeout));
     try {
       bookingRepository.saveAndFlush(booking);
     } catch (DataIntegrityViolationException e) {
@@ -107,6 +122,10 @@ public class BookingService {
         throw slotTaken(e);
       }
       throw e;
+    } catch (PessimisticLockingFailureException e) {
+      // Concurrent inserts into an exclusion constraint can wait on each other; PostgreSQL then
+      // aborts one of them with "deadlock detected". The other one gets the slot.
+      throw slotTaken(e);
     }
     return bookingMapper.toResponse(booking);
   }
@@ -134,8 +153,8 @@ public class BookingService {
   }
 
   /**
-   * Cancels a booking that has not started yet; only its customer or an admin may do it. Refunds of
-   * paid bookings come with the payments feature.
+   * Cancels a booking that has not started yet; only its customer or an admin may do it. A paid
+   * booking is refunded in full.
    */
   @Transactional
   public BookingResponse cancel(long id, long callerId, boolean admin) {
@@ -149,6 +168,12 @@ public class BookingService {
     Instant now = clock.instant();
     if (!booking.getStartAt().isAfter(now)) {
       throw new ConflictException("The booking has already started and cannot be cancelled");
+    }
+    if (booking.getStatus() == BookingStatus.CONFIRMED) {
+      paymentService.refundForCancellation(booking);
+    } else {
+      // An open checkout page would otherwise still take the customer's money.
+      paymentService.closeOpenCheckouts(booking);
     }
     booking.cancel(now);
     return bookingMapper.toResponse(booking);
@@ -177,6 +202,16 @@ public class BookingService {
         .stream()
         .map(bookingMapper::toResponse)
         .toList();
+  }
+
+  /**
+   * Cancels unpaid bookings whose hold has run out, so their slots can be booked again.
+   *
+   * @return how many bookings were released
+   */
+  @Transactional
+  public int releaseExpiredHolds() {
+    return bookingRepository.cancelExpiredHolds(clock.instant());
   }
 
   private Booking findBooking(long id) {

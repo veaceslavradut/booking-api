@@ -4,6 +4,9 @@ spring:
     locations: classpath:db/migration, classpath:db/demo
 
 app:
+  payments:
+    # No Stripe account needed for the demo: payments are simulated.
+    allow-fake-provider: true
   security:
     jwt:
       # Lets docker compose work without configuration; tokens die on restart.

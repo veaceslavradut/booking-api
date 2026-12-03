@@ -1,5 +1,7 @@
 package dev.radut.booking.exception;
 
+import dev.radut.booking.payment.InvalidWebhookException;
+import dev.radut.booking.payment.PaymentProviderException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -49,6 +51,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(InvalidRequestException.class)
   ProblemDetail handleInvalidRequest(InvalidRequestException ex) {
     return problem(HttpStatus.BAD_REQUEST, ex.getMessage());
+  }
+
+  @ExceptionHandler(InvalidWebhookException.class)
+  ProblemDetail handleInvalidWebhook(InvalidWebhookException ex) {
+    LOG.warn("Rejected webhook call: {}", ex.getMessage());
+    return problem(HttpStatus.BAD_REQUEST, "Invalid webhook signature or payload");
+  }
+
+  @ExceptionHandler(PaymentProviderException.class)
+  ProblemDetail handlePaymentProvider(PaymentProviderException ex) {
+    LOG.error("Payment provider error", ex);
+    return problem(
+        HttpStatus.BAD_GATEWAY, "The payment provider is not available; please try again later");
   }
 
   @ExceptionHandler(InvalidCredentialsException.class)

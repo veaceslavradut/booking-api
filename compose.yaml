@@ -19,6 +19,12 @@ services:
       BUSINESS_TIME_ZONE: ${BUSINESS_TIME_ZONE:-Europe/Chisinau}
       SLOT_STEP: ${SLOT_STEP:-PT15M}
       BOOKING_HORIZON: ${BOOKING_HORIZON:-P90D}
+      PAYMENT_CURRENCY: ${PAYMENT_CURRENCY:-eur}
+      PAYMENT_HOLD_TIMEOUT: ${PAYMENT_HOLD_TIMEOUT:-PT15M}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      # Empty keys select the fake payment provider.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # "demo" seeds demo accounts and allows a random JWT key when JWT_SECRET is empty.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
     ports:

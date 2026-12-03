@@ -29,6 +29,8 @@ public class BookingMapper {
         OffsetDateTime.ofInstant(booking.getStartAt(), businessZone),
         OffsetDateTime.ofInstant(booking.getEndAt(), businessZone),
         booking.getPrice(),
+        booking.getCurrency(),
+        booking.getHoldExpiresAt(),
         booking.getCreatedAt());
   }
 }

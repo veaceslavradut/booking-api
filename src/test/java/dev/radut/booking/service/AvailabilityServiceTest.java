@@ -130,7 +130,9 @@ class AvailabilityServiceTest {
             haircut,
             Instant.parse("2026-12-07T07:30:00Z"),
             Instant.parse("2026-12-07T08:15:00Z"),
-            new BigDecimal("30.00"));
+            new BigDecimal("30.00"),
+            "eur",
+            Instant.parse("2026-12-01T00:15:00Z"));
     when(bookingRepository.findLiveForStaffBetween(
             ANNA_ID, Instant.parse("2026-12-07T07:00:00Z"), Instant.parse("2026-12-07T09:00:00Z")))
         .thenReturn(List.of(booking));
