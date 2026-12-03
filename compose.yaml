@@ -15,6 +15,7 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:-booking}
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-Booking Demo <no-reply@booking.local>}
       JWT_SECRET: ${JWT_SECRET:-}
       BUSINESS_TIME_ZONE: ${BUSINESS_TIME_ZONE:-Europe/Chisinau}
       SLOT_STEP: ${SLOT_STEP:-PT15M}

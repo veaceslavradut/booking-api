@@ -1,6 +1,16 @@
 spring:
   application:
     name: booking-api
+  task:
+    # Runs the async email sending. A bounded queue keeps an SMTP outage from growing memory, and
+    # shutdown waits briefly so queued emails are not dropped on a normal restart.
+    execution:
+      thread-name-prefix: async-
+      pool:
+        queue-capacity: 500
+      shutdown:
+        await-termination: true
+        await-termination-period: 30s
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/booking}
     username: ${DB_USERNAME:booking}
@@ -20,6 +30,14 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  mail:
+    # Mailpit in docker compose; any SMTP server works (add username/password for a real one).
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
   data:
     web:
       pageable:
@@ -33,6 +51,9 @@ app:
     slot-step: ${SLOT_STEP:PT15M}
     # How far ahead availability can be queried and bookings made.
     booking-horizon: ${BOOKING_HORIZON:P90D}
+  notifications:
+    # Sender of booking emails.
+    from: ${MAIL_FROM:Booking Demo <no-reply@booking.local>}
   payments:
     # ISO 4217 code in lower case, with two decimal places (eur, usd, gbp, ...).
     currency: ${PAYMENT_CURRENCY:eur}
@@ -56,6 +77,7 @@ app:
 
 server:
   port: ${SERVER_PORT:8080}
+  shutdown: graceful
   error:
     include-stacktrace: never
     include-message: never
@@ -65,6 +87,10 @@ management:
     web:
       exposure:
         include: health, info
+  health:
+    # Emails are best effort; an unreachable SMTP server must not mark the API as down.
+    mail:
+      enabled: false
   endpoint:
     health:
       probes:

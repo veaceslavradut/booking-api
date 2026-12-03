@@ -41,6 +41,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -54,6 +55,7 @@ class PaymentServiceTest {
   @Mock private PaymentRepository paymentRepository;
   @Mock private BookingRepository bookingRepository;
   @Mock private PaymentGateway gateway;
+  @Mock private ApplicationEventPublisher events;
 
   private PaymentService paymentService;
   private Booking booking;
@@ -62,7 +64,11 @@ class PaymentServiceTest {
   void setUp() {
     paymentService =
         new PaymentService(
-            paymentRepository, bookingRepository, gateway, Clock.fixed(NOW, ZoneOffset.UTC));
+            paymentRepository,
+            bookingRepository,
+            gateway,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            events);
     lenient().when(gateway.provider()).thenReturn(PaymentProvider.STRIPE);
 
     var customer = new User("cora@example.com", "{bcrypt}hash", "Cora", Role.CUSTOMER);
@@ -205,6 +211,7 @@ class PaymentServiceTest {
     assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
     assertThat(booking.getPaymentId()).isEqualTo("pi_1");
     assertThat(booking.getHoldExpiresAt()).isNull();
+    verify(events).publishEvent(new BookingConfirmedEvent(BOOKING_ID));
   }
 
   @Test
@@ -402,6 +409,8 @@ class PaymentServiceTest {
     verify(gateway).refund("pi_second", "refund-payment-7");
     assertThat(second.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
     assertThat(booking.getPaymentId()).isEqualTo("pi_first");
+    verify(events).publishEvent(new UnusedPaymentRefundedEvent(BOOKING_ID));
+    verify(events, never()).publishEvent(any(BookingConfirmedEvent.class));
   }
 
   @Test

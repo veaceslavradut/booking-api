@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,16 +57,19 @@ public class PaymentService {
   private final BookingRepository bookingRepository;
   private final PaymentGateway gateway;
   private final Clock clock;
+  private final ApplicationEventPublisher events;
 
   public PaymentService(
       PaymentRepository paymentRepository,
       BookingRepository bookingRepository,
       PaymentGateway gateway,
-      Clock clock) {
+      Clock clock,
+      ApplicationEventPublisher events) {
     this.paymentRepository = paymentRepository;
     this.bookingRepository = bookingRepository;
     this.gateway = gateway;
     this.clock = clock;
+    this.events = events;
   }
 
   public boolean webhooksEnabled() {
@@ -236,6 +240,7 @@ public class PaymentService {
     Booking booking = payment.getBooking();
     if (booking.getStatus() == BookingStatus.PENDING_PAYMENT) {
       booking.confirm(providerPaymentId);
+      events.publishEvent(new BookingConfirmedEvent(booking.getId()));
       return;
     }
     LOG.warn(
@@ -244,6 +249,7 @@ public class PaymentService {
         booking.getStatus(),
         payment.getId());
     refund(payment);
+    events.publishEvent(new UnusedPaymentRefundedEvent(booking.getId()));
   }
 
   private void close(String sessionId, PaymentStatus outcome) {

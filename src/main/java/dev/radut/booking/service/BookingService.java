@@ -24,11 +24,19 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Pageable;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Creating, viewing and cancelling bookings.
@@ -40,6 +48,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class BookingService {
+
+  private static final int HOLD_RELEASE_BATCH = 100;
+
+  private static final Logger LOG = LoggerFactory.getLogger(BookingService.class);
 
   static final Set<String> SORTABLE_FIELDS = Set.of("startAt", "createdAt");
   static final int MAX_SCHEDULE_DAYS = 31;
@@ -54,6 +66,8 @@ public class BookingService {
   private final Duration holdTimeout;
   private final String currency;
   private final Clock clock;
+  private final ApplicationEventPublisher events;
+  private final TransactionTemplate writeTransaction;
 
   public BookingService(
       BookingRepository bookingRepository,
@@ -64,7 +78,9 @@ public class BookingService {
       PaymentService paymentService,
       BusinessProperties business,
       PaymentProperties payments,
-      Clock clock) {
+      Clock clock,
+      ApplicationEventPublisher events,
+      PlatformTransactionManager transactionManager) {
     this.bookingRepository = bookingRepository;
     this.staffRepository = staffRepository;
     this.userRepository = userRepository;
@@ -75,6 +91,8 @@ public class BookingService {
     this.holdTimeout = payments.holdTimeout();
     this.currency = payments.currency();
     this.clock = clock;
+    this.events = events;
+    this.writeTransaction = new TransactionTemplate(transactionManager);
   }
 
   /**
@@ -169,13 +187,19 @@ public class BookingService {
     if (!booking.getStartAt().isAfter(now)) {
       throw new ConflictException("The booking has already started and cannot be cancelled");
     }
-    if (booking.getStatus() == BookingStatus.CONFIRMED) {
+    boolean paid = booking.getStatus() == BookingStatus.CONFIRMED;
+    if (paid) {
       paymentService.refundForCancellation(booking);
     } else {
       // An open checkout page would otherwise still take the customer's money.
       paymentService.closeOpenCheckouts(booking);
     }
     booking.cancel(now);
+    BookingCancelledEvent.Reason reason =
+        isCustomer(booking, callerId)
+            ? BookingCancelledEvent.Reason.BY_CUSTOMER
+            : BookingCancelledEvent.Reason.BY_ADMIN;
+    events.publishEvent(new BookingCancelledEvent(booking.getId(), reason, paid));
     return bookingMapper.toResponse(booking);
   }
 
@@ -205,13 +229,49 @@ public class BookingService {
   }
 
   /**
-   * Cancels unpaid bookings whose hold has run out, so their slots can be booked again.
+   * Cancels unpaid bookings whose hold has run out, so their slots can be booked again. Each
+   * booking is cancelled in its own transaction: if a payment confirms one of them at the same
+   * moment (or another instance runs this job), the version check rejects only that one, and the
+   * others are still released.
    *
    * @return how many bookings were released
    */
-  @Transactional
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public int releaseExpiredHolds() {
-    return bookingRepository.cancelExpiredHolds(clock.instant());
+    int released = 0;
+    List<Long> ids;
+    do {
+      ids = bookingRepository.findExpiredHoldIds(clock.instant(), Limit.of(HOLD_RELEASE_BATCH));
+      for (long id : ids) {
+        if (releaseExpiredHold(id)) {
+          released++;
+        }
+      }
+    } while (ids.size() == HOLD_RELEASE_BATCH && released > 0);
+    return released;
+  }
+
+  private boolean releaseExpiredHold(long id) {
+    try {
+      return Boolean.TRUE.equals(
+          writeTransaction.execute(
+              status ->
+                  bookingRepository
+                      .findById(id)
+                      .filter(booking -> booking.isHoldExpired(clock.instant()))
+                      .map(
+                          booking -> {
+                            booking.cancel(clock.instant());
+                            events.publishEvent(
+                                new BookingCancelledEvent(
+                                    id, BookingCancelledEvent.Reason.HOLD_EXPIRED, false));
+                            return true;
+                          })
+                      .orElse(false)));
+    } catch (ObjectOptimisticLockingFailureException e) {
+      LOG.info("Booking {} changed while its hold was being released; skipped", id);
+      return false;
+    }
   }
 
   private Booking findBooking(long id) {

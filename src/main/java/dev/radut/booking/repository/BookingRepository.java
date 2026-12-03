@@ -5,12 +5,12 @@ import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
@@ -50,22 +50,13 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
   @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
   Optional<Booking> findForCheckoutById(long id);
 
-  /**
-   * Cancels every unpaid booking whose hold has run out, in one statement. The version is bumped,
-   * so a payment confirmation racing with this update fails its optimistic lock and is retried.
-   *
-   * @return how many bookings were cancelled
-   */
-  @Modifying
+  /** Ids of unpaid bookings whose hold has run out, oldest first. */
   @Query(
       """
-      update Booking b
-      set b.status = dev.radut.booking.domain.BookingStatus.CANCELLED,
-          b.cancelledAt = :now,
-          b.holdExpiresAt = null,
-          b.version = b.version + 1
+      select b.id from Booking b
       where b.status = dev.radut.booking.domain.BookingStatus.PENDING_PAYMENT
         and b.holdExpiresAt <= :now
+      order by b.holdExpiresAt
       """)
-  int cancelExpiredHolds(Instant now);
+  List<Long> findExpiredHoldIds(Instant now, Limit limit);
 }

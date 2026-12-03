@@ -3,6 +3,8 @@ package dev.radut.booking.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,8 +43,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @ExtendWith(MockitoExtension.class)
 class BookingServiceTest {
@@ -69,6 +74,7 @@ class BookingServiceTest {
   @Mock private UserRepository userRepository;
   @Mock private AvailabilityService availabilityService;
   @Mock private PaymentService paymentService;
+  @Mock private ApplicationEventPublisher events;
 
   private BookingService bookingService;
   private User customer;
@@ -88,7 +94,9 @@ class BookingServiceTest {
             paymentService,
             business,
             PAYMENTS,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            events,
+            mock(PlatformTransactionManager.class));
 
     customer = user(CUSTOMER_ID, "cora@example.com", "Cora", Role.CUSTOMER);
     anna = new StaffMember(user(STAFF_USER_ID, "anna@example.com", "Anna", Role.STAFF));
@@ -231,6 +239,9 @@ class BookingServiceTest {
     // then
     assertThat(response.status()).isEqualTo(BookingStatus.CANCELLED);
     assertThat(booking.getCancelledAt()).isEqualTo(NOW);
+    verify(events)
+        .publishEvent(
+            new BookingCancelledEvent(100L, BookingCancelledEvent.Reason.BY_CUSTOMER, false));
   }
 
   @Test
@@ -253,6 +264,9 @@ class BookingServiceTest {
 
     // then
     assertThat(response.status()).isEqualTo(BookingStatus.CANCELLED);
+    verify(events)
+        .publishEvent(
+            new BookingCancelledEvent(100L, BookingCancelledEvent.Reason.BY_ADMIN, false));
   }
 
   @Test
@@ -339,6 +353,9 @@ class BookingServiceTest {
     // then
     verify(paymentService).refundForCancellation(booking);
     assertThat(response.status()).isEqualTo(BookingStatus.CANCELLED);
+    verify(events)
+        .publishEvent(
+            new BookingCancelledEvent(100L, BookingCancelledEvent.Reason.BY_CUSTOMER, true));
   }
 
   @Test
@@ -355,11 +372,39 @@ class BookingServiceTest {
   }
 
   @Test
-  void shouldReleaseHoldsThatExpiredBeforeNow() {
-    // given
-    when(bookingRepository.cancelExpiredHolds(NOW)).thenReturn(2);
+  void shouldReleaseHoldsThatExpiredBeforeNow_andNotifyCustomers() {
+    // given: the hold ended a minute ago
+    Booking expired = booking(NINE);
+    ReflectionTestUtils.setField(expired, "holdExpiresAt", NOW.minus(Duration.ofMinutes(1)));
+    when(bookingRepository.findExpiredHoldIds(eq(NOW), any(Limit.class))).thenReturn(List.of(100L));
+    when(bookingRepository.findById(100L)).thenReturn(Optional.of(expired));
 
-    // when / then
-    assertThat(bookingService.releaseExpiredHolds()).isEqualTo(2);
+    // when
+    int released = bookingService.releaseExpiredHolds();
+
+    // then
+    assertThat(released).isEqualTo(1);
+    assertThat(expired.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+    assertThat(expired.getHoldExpiresAt()).isNull();
+    verify(events)
+        .publishEvent(
+            new BookingCancelledEvent(100L, BookingCancelledEvent.Reason.HOLD_EXPIRED, false));
+  }
+
+  @Test
+  void shouldSkipBooking_whenItWasPaidBeforeReleaseCommitted() {
+    // given: the booking was confirmed between the id query and the cancellation
+    Booking paid = booking(NINE);
+    paid.confirm("pi_1");
+    when(bookingRepository.findExpiredHoldIds(eq(NOW), any(Limit.class))).thenReturn(List.of(100L));
+    when(bookingRepository.findById(100L)).thenReturn(Optional.of(paid));
+
+    // when
+    int released = bookingService.releaseExpiredHolds();
+
+    // then
+    assertThat(released).isZero();
+    assertThat(paid.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+    verify(events, never()).publishEvent(any(Object.class));
   }
 }

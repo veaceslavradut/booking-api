@@ -6,8 +6,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Releases the slots of bookings that were never paid. The cancellation is a single conditional
- * update, so running it on several instances at once is harmless.
+ * Releases the slots of bookings that were never paid. Each booking is cancelled in its own
+ * transaction with an optimistic version check, so running the job on several instances at once
+ * only skips the bookings another instance (or a payment) changed first.
  */
 @Component
 public class BookingHoldExpiryJob {
