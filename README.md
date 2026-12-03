@@ -1,6 +1,6 @@
 # Booking API
 
-[![CI](https://github.com/OWNER/booking-api/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/booking-api/actions/workflows/ci.yml)
+[![CI](https://github.com/veaceslavradut/booking-api/actions/workflows/ci.yml/badge.svg)](https://github.com/veaceslavradut/booking-api/actions/workflows/ci.yml)
 ![Java 21](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791)
