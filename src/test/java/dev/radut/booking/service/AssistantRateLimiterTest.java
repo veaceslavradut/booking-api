@@ -1,10 +1,12 @@
 package dev.radut.booking.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import dev.radut.booking.config.AssistantProperties;
 import dev.radut.booking.exception.TooManyRequestsException;
 import java.time.Clock;
 import java.time.Instant;
@@ -15,7 +17,8 @@ class AssistantRateLimiterTest {
   private static final Instant NOW = Instant.parse("2026-12-02T10:00:00Z");
 
   private final Clock clock = mock(Clock.class);
-  private final AssistantRateLimiter limiter = new AssistantRateLimiter(2, clock);
+  private final AssistantRateLimiter limiter =
+      new AssistantRateLimiter(new AssistantProperties(2, 3), clock);
 
   @Test
   void shouldRejectThirdRequest_withinOneMinute() {
@@ -41,5 +44,19 @@ class AssistantRateLimiterTest {
     assertThatCode(() -> limiter.acquire(2L)).doesNotThrowAnyException();
     when(clock.instant()).thenReturn(NOW.plusSeconds(60));
     assertThatCode(() -> limiter.acquire(1L)).doesNotThrowAnyException();
+  }
+
+  @Test
+  void shouldShareAiBudgetAcrossUsers_andRefillAfterAMinute() {
+    // given
+    when(clock.instant()).thenReturn(NOW);
+
+    // when / then
+    assertThat(limiter.tryAcquireAiCall()).isTrue();
+    assertThat(limiter.tryAcquireAiCall()).isTrue();
+    assertThat(limiter.tryAcquireAiCall()).isTrue();
+    assertThat(limiter.tryAcquireAiCall()).isFalse();
+    when(clock.instant()).thenReturn(NOW.plusSeconds(60));
+    assertThat(limiter.tryAcquireAiCall()).isTrue();
   }
 }

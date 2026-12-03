@@ -63,7 +63,8 @@ public class AvailabilityService {
    */
   public AvailabilityResponse findFreeSlots(
       long serviceId, long staffId, LocalDate date, String timeZone) {
-    ZoneId displayZone = timeZone == null ? business.timeZone() : parseZone(timeZone);
+    ZoneId displayZone =
+        timeZone == null || timeZone.isBlank() ? business.timeZone() : parseZone(timeZone);
     DayPlan plan = planDay(serviceId, staffId, date);
     return new AvailabilityResponse(
         serviceId,

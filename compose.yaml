@@ -17,6 +17,10 @@ services:
       MAIL_PORT: 1025
       MAIL_FROM: ${MAIL_FROM:-Booking Demo <no-reply@booking.local>}
       JWT_SECRET: ${JWT_SECRET:-}
+      JWT_TTL: ${JWT_TTL:-PT1H}
+      AUTH_REQUESTS_PER_MINUTE: ${AUTH_REQUESTS_PER_MINUTE:-20}
+      # "native" behind a reverse proxy, so rate limits see the client IP.
+      SERVER_FORWARD_HEADERS_STRATEGY: ${SERVER_FORWARD_HEADERS_STRATEGY:-none}
       BUSINESS_TIME_ZONE: ${BUSINESS_TIME_ZONE:-Europe/Chisinau}
       SLOT_STEP: ${SLOT_STEP:-PT15M}
       BOOKING_HORIZON: ${BOOKING_HORIZON:-P90D}
@@ -33,10 +37,14 @@ services:
       ANTHROPIC_TIMEOUT: ${ANTHROPIC_TIMEOUT:-PT10S}
       ANTHROPIC_MAX_RETRIES: ${ANTHROPIC_MAX_RETRIES:-0}
       ASSISTANT_REQUESTS_PER_MINUTE: ${ASSISTANT_REQUESTS_PER_MINUTE:-10}
+      ASSISTANT_AI_REQUESTS_PER_MINUTE: ${ASSISTANT_AI_REQUESTS_PER_MINUTE:-60}
       # "demo" seeds demo accounts and allows a random JWT key when JWT_SECRET is empty.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
+    # Local only: the demo profile seeds accounts with well-known passwords.
     ports:
-      - "${APP_PORT:-8080}:8080"
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    # Longer than the app's graceful shutdown: 20 s for requests, then 20 s for queued emails.
+    stop_grace_period: 50s
 
   postgres:
     image: postgres:17-alpine

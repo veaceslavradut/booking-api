@@ -9,8 +9,7 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,8 +27,8 @@ public class UserController {
 
   @GetMapping("/me")
   @Operation(summary = "Get the account of the current user")
-  public UserResponse me(@AuthenticationPrincipal Jwt jwt) {
-    return userService.getById(Long.parseLong(jwt.getSubject()));
+  public UserResponse me(Authentication authentication) {
+    return userService.getById(Callers.userId(authentication));
   }
 
   @GetMapping

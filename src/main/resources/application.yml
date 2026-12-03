@@ -10,6 +10,9 @@ spring:
       max-retries: ${ANTHROPIC_MAX_RETRIES:0}
       chat:
         model: ${ANTHROPIC_MODEL:claude-opus-5-5}
+  lifecycle:
+    # Per shutdown phase: first in-flight requests finish, then queued emails are sent (below).
+    timeout-per-shutdown-phase: 20s
   task:
     # Runs the async email sending. A bounded queue keeps an SMTP outage from growing memory, and
     # shutdown waits briefly so queued emails are not dropped on a normal restart.
@@ -19,7 +22,7 @@ spring:
         queue-capacity: 500
       shutdown:
         await-termination: true
-        await-termination-period: 30s
+        await-termination-period: 20s
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/booking}
     username: ${DB_USERNAME:booking}
@@ -40,10 +43,14 @@ spring:
     problemdetails:
       enabled: true
   mail:
-    # Mailpit in docker compose; any SMTP server works (add username/password for a real one).
+    # Mailpit in docker compose; for a real SMTP server set the credentials, auth and STARTTLS.
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
     properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:false}
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
@@ -63,6 +70,12 @@ app:
   assistant:
     # Per user; each request may call the paid AI API.
     requests-per-minute: ${ASSISTANT_REQUESTS_PER_MINUTE:10}
+    # AI calls per minute for all users together; above it the rule-based parser answers.
+    ai-requests-per-minute: ${ASSISTANT_AI_REQUESTS_PER_MINUTE:60}
+  auth:
+    # Login and registration attempts per client IP. Behind a reverse proxy, also set
+    # SERVER_FORWARD_HEADERS_STRATEGY=native so the client IP is read from X-Forwarded-For.
+    requests-per-minute: ${AUTH_REQUESTS_PER_MINUTE:20}
   notifications:
     # Sender of booking emails.
     from: ${MAIL_FROM:Booking Demo <no-reply@booking.local>}

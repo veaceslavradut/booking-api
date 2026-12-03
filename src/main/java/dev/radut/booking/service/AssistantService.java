@@ -99,7 +99,10 @@ public class AssistantService {
             staff.stream().map(AssistantService::staffName).toList());
 
     AiIntentParser aiParser = ai.getIfAvailable();
-    BookingIntent intent = aiParser == null ? null : tryAi(aiParser, message, context);
+    BookingIntent intent = null;
+    if (aiParser != null && rateLimiter.tryAcquireAiCall()) {
+      intent = tryAi(aiParser, message, context);
+    }
     String parserName = intent == null ? rules.name() : aiParser.name();
     if (intent == null) {
       intent = rules.parse(message, context);

@@ -105,7 +105,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   /** An unknown property in a {@code sort} query parameter. */
   @ExceptionHandler(PropertyReferenceException.class)
   ProblemDetail handleUnknownSortProperty(PropertyReferenceException ex) {
-    return problem(HttpStatus.BAD_REQUEST, "Unknown sort property: " + ex.getPropertyName());
+    // The property name is not echoed back, so user input is never reflected into responses.
+    return problem(HttpStatus.BAD_REQUEST, "Unknown sort property");
   }
 
   @ExceptionHandler(Exception.class)

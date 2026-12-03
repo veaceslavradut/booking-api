@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
@@ -19,6 +20,7 @@ import org.springframework.util.StringUtils;
  * ANTHROPIC_API_KEY} is set, so the endpoint works (with simpler understanding) without a paid key.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(AssistantProperties.class)
 public class AssistantConfig {
 
   private static final Logger LOG = LoggerFactory.getLogger(AssistantConfig.class);

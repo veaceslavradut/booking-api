@@ -26,7 +26,8 @@ public class OpenApiConfig {
                 .version(version)
                 .description(
                     "Booking and payments API for small service businesses:"
-                        + " services, staff schedules, availability, bookings and payments.")
+                        + " services, staff schedules, availability, bookings, payments and a"
+                        + " plain-English booking assistant.")
                 .contact(new Contact().name("Veaceslav Radut"))
                 .license(new License().name("MIT").url("https://opensource.org/licenses/MIT")))
         .components(

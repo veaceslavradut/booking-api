@@ -7,6 +7,8 @@ import com.jayway.jsonpath.JsonPath;
 import dev.radut.booking.service.BookingService;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -172,5 +174,29 @@ class FakePaymentIntegrationTest extends AbstractBookingIntegrationTest {
             jdbcTemplate.queryForObject(
                 "SELECT status FROM payments WHERE booking_id = ?", String.class, bookingId))
         .isEqualTo("EXPIRED");
+  }
+
+  @Test
+  void shouldCompleteBooking_whenPaidAppointmentHasEnded() {
+    // given: a paid booking moved to yesterday
+    long bookingId = idOf(book(customer, at("09:00")));
+    post(customer, checkoutPath(startCheckout(customer, bookingId)));
+    long daysBack = ChronoUnit.DAYS.between(LocalDate.now(BUSINESS_ZONE), DAY) + 1;
+    jdbcTemplate.update(
+        "UPDATE bookings SET start_at = start_at - ? * INTERVAL '1 day',"
+            + " end_at = end_at - ? * INTERVAL '1 day' WHERE id = ?",
+        daysBack,
+        daysBack,
+        bookingId);
+
+    // when
+    bookingService.completeFinishedBookings();
+
+    // then
+    assertThat(getBooking(customer, bookingId))
+        .bodyJson()
+        .extractingPath("$.status")
+        .isEqualTo("COMPLETED");
+    assertThat(cancel(customer, bookingId)).hasStatus(HttpStatus.CONFLICT);
   }
 }

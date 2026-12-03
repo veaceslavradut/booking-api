@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
@@ -59,4 +60,14 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
       order by b.holdExpiresAt
       """)
   List<Long> findExpiredHoldIds(Instant now, Limit limit);
+
+  /** Marks paid bookings that have ended as completed; bumps the version like an entity update. */
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update Booking b
+      set b.status = dev.radut.booking.domain.BookingStatus.COMPLETED, b.version = b.version + 1
+      where b.status = dev.radut.booking.domain.BookingStatus.CONFIRMED and b.endAt <= :now
+      """)
+  int completeFinished(Instant now);
 }

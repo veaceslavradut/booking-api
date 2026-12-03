@@ -17,11 +17,9 @@ final class SortableFields {
   static void require(Pageable pageable, Set<String> allowed) {
     for (Sort.Order order : pageable.getSort()) {
       if (!allowed.contains(order.getProperty())) {
+        // Not echoed back, so user input is never reflected into responses.
         throw new InvalidRequestException(
-            "Cannot sort by '"
-                + order.getProperty()
-                + "'. Allowed fields: "
-                + String.join(", ", new TreeSet<>(allowed)));
+            "Unknown sort field. Allowed fields: " + String.join(", ", new TreeSet<>(allowed)));
       }
     }
   }

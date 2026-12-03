@@ -9,7 +9,7 @@ final class Callers {
 
   private Callers() {}
 
-  /** {@code null} for anonymous callers on public endpoints. */
+  /** Whether the caller is an admin; {@code false} for anonymous callers on public endpoints. */
   static boolean isAdmin(Authentication authentication) {
     return authentication != null
         && authentication.getAuthorities().stream()

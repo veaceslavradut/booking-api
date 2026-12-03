@@ -229,6 +229,16 @@ public class BookingService {
   }
 
   /**
+   * Marks paid bookings whose appointment has ended as {@code COMPLETED}.
+   *
+   * @return how many bookings were completed
+   */
+  @Transactional
+  public int completeFinishedBookings() {
+    return bookingRepository.completeFinished(clock.instant());
+  }
+
+  /**
    * Cancels unpaid bookings whose hold has run out, so their slots can be booked again. Each
    * booking is cancelled in its own transaction: if a payment confirms one of them at the same
    * moment (or another instance runs this job), the version check rejects only that one, and the

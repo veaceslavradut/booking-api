@@ -9,7 +9,12 @@ app:
   assistant:
     # Tests share user ids across a class; the limiter has its own unit test.
     requests-per-minute: 1000
+  auth:
+    # Every test logs in; the limit has its own tests.
+    requests-per-minute: 1000
   payments:
+    # Tests call the maintenance tasks directly; the scheduler must not race them.
+    hold-check-interval: PT1H
     allow-fake-provider: true
   security:
     jwt:

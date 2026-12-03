@@ -157,7 +157,7 @@ class ServiceOfferingServiceTest {
     // when / then
     assertThatThrownBy(() -> serviceOfferingService.list(false, pageable))
         .isInstanceOf(InvalidRequestException.class)
-        .hasMessage("Cannot sort by 'createdAt'. Allowed fields: durationMinutes, id, name, price");
+        .hasMessage("Unknown sort field. Allowed fields: durationMinutes, id, name, price");
   }
 
   @Test

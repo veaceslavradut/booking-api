@@ -10,6 +10,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import dev.radut.booking.assistant.AiIntentParser;
@@ -143,6 +144,7 @@ class AssistantServiceTest {
     // given
     AiIntentParser ai = mock(AiIntentParser.class);
     when(aiProvider.getIfAvailable()).thenReturn(ai);
+    when(rateLimiter.tryAcquireAiCall()).thenReturn(true);
     when(ai.name()).thenReturn("ai");
     when(ai.parse(eq("Stylist Ion, haircut, Friday 10ish"), any(IntentContext.class)))
         .thenReturn(new BookingIntent("haircut", "Ion", FRIDAY, LocalTime.of(10, 0), null));
@@ -170,6 +172,7 @@ class AssistantServiceTest {
     // given
     AiIntentParser ai = mock(AiIntentParser.class);
     when(aiProvider.getIfAvailable()).thenReturn(ai);
+    when(rateLimiter.tryAcquireAiCall()).thenReturn(true);
     when(ai.parse(any(), any())).thenThrow(new IllegalStateException("rate limited"));
     when(availabilityService.planDay(eq(1L), anyLong(), eq(FRIDAY)))
         .thenReturn(day(FRIDAY, "10:00"));
@@ -233,6 +236,7 @@ class AssistantServiceTest {
     // given
     AiIntentParser ai = mock(AiIntentParser.class);
     when(aiProvider.getIfAvailable()).thenReturn(ai);
+    when(rateLimiter.tryAcquireAiCall()).thenReturn(true);
     when(ai.parse(any(), any()))
         .thenReturn(new BookingIntent("Haircut", "Maria", null, null, null));
 
@@ -280,6 +284,7 @@ class AssistantServiceTest {
     // given
     AiIntentParser ai = mock(AiIntentParser.class);
     when(aiProvider.getIfAvailable()).thenReturn(ai);
+    when(rateLimiter.tryAcquireAiCall()).thenReturn(true);
     when(ai.parse(any(), any())).thenReturn(new BookingIntent("Haircut", "Anna", null, null, null));
     StaffMember otherAnna = staff(7L, "Anna Rusu", haircut);
     when(staffRepository.findByActiveTrueOrderByIdAsc()).thenReturn(List.of(anna, ion, otherAnna));
@@ -314,5 +319,22 @@ class AssistantServiceTest {
     assertThatThrownBy(() -> assistantService.suggest(USER_ID, "haircut", null))
         .isInstanceOf(TooManyRequestsException.class);
     verify(serviceRepository, never()).findByActiveTrueOrderByNameAsc();
+  }
+
+  @Test
+  void shouldUseRules_whenSharedAiBudgetIsSpent() {
+    // given
+    AiIntentParser ai = mock(AiIntentParser.class);
+    when(aiProvider.getIfAvailable()).thenReturn(ai);
+    when(rateLimiter.tryAcquireAiCall()).thenReturn(false);
+    when(availabilityService.planDay(eq(1L), anyLong(), eq(FRIDAY)))
+        .thenReturn(day(FRIDAY, "10:00"));
+
+    // when
+    AssistantResponse response = assistantService.suggest(USER_ID, "haircut on friday", null);
+
+    // then
+    assertThat(response.interpretedBy()).isEqualTo("rules");
+    verifyNoInteractions(ai);
   }
 }

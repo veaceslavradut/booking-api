@@ -1,62 +1,40 @@
 package dev.radut.booking.service;
 
+import dev.radut.booking.config.AssistantProperties;
 import dev.radut.booking.exception.TooManyRequestsException;
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * A fixed one-minute window per user for the assistant, whose requests may call a paid AI API. In
- * memory, so the limit applies per application instance; a shared store (Redis) would be the next
- * step for a multi-instance deployment.
+ * Limits for the assistant, whose requests may call a paid AI API: a per-user request limit, and a
+ * budget of AI calls per minute shared by all users, so many accounts cannot multiply the cost.
  */
 @Component
 public class AssistantRateLimiter {
 
-  private static final Duration WINDOW = Duration.ofMinutes(1);
-  private static final int CLEANUP_THRESHOLD = 10_000;
+  /** The AI budget is one bucket for everybody, so it uses a single key. */
+  private static final String ALL_USERS = "all";
 
-  private final int limit;
-  private final Clock clock;
-  private final ConcurrentMap<Long, Window> windows = new ConcurrentHashMap<>();
+  private final FixedWindowRateLimiter<Long> requests;
+  private final FixedWindowRateLimiter<String> aiCalls;
 
-  public AssistantRateLimiter(
-      @Value("${app.assistant.requests-per-minute:10}") int limit, Clock clock) {
-    this.limit = limit;
-    this.clock = clock;
+  public AssistantRateLimiter(AssistantProperties properties, Clock clock) {
+    this.requests = new FixedWindowRateLimiter<>(properties.requestsPerMinute(), clock);
+    this.aiCalls = new FixedWindowRateLimiter<>(properties.aiRequestsPerMinute(), clock);
   }
 
   /**
    * @throws TooManyRequestsException if the user has used up this minute's requests
    */
   public void acquire(long userId) {
-    Instant now = clock.instant();
-    if (windows.size() > CLEANUP_THRESHOLD) {
-      windows.values().removeIf(window -> window.isOver(now));
-    }
-    Window window =
-        windows.compute(
-            userId,
-            (id, current) ->
-                current == null || current.isOver(now) ? new Window(now, 1) : current.next());
-    if (window.count() > limit) {
+    if (!requests.tryAcquire(userId)) {
       throw new TooManyRequestsException(
-          "Too many assistant requests; at most " + limit + " per minute");
+          "Too many assistant requests; at most " + requests.limit() + " per minute");
     }
   }
 
-  private record Window(Instant start, int count) {
-
-    boolean isOver(Instant now) {
-      return !now.isBefore(start.plus(WINDOW));
-    }
-
-    Window next() {
-      return new Window(start, count + 1);
-    }
+  /** Counts one AI call; false once this minute's shared budget is spent (use the rules then). */
+  public boolean tryAcquireAiCall() {
+    return aiCalls.tryAcquire(ALL_USERS);
   }
 }
