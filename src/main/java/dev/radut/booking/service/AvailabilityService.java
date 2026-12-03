@@ -7,6 +7,7 @@ import dev.radut.booking.dto.AvailabilityResponse;
 import dev.radut.booking.dto.AvailabilityResponse.Slot;
 import dev.radut.booking.exception.InvalidRequestException;
 import dev.radut.booking.exception.ResourceNotFoundException;
+import dev.radut.booking.repository.BookingRepository;
 import dev.radut.booking.repository.ServiceOfferingRepository;
 import dev.radut.booking.repository.StaffMemberRepository;
 import java.time.Clock;
@@ -25,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Finds free slots. Working hours are local times of the business time zone; they are turned into
  * instants first, the slots are computed on the timeline, and only the response is converted into
- * the zone the caller wants to see.
+ * the zone the caller wants to see. Booking creation uses the same rules through {@link #planDay}.
  */
 @Service
 @Transactional(readOnly = true)
@@ -33,16 +34,19 @@ public class AvailabilityService {
 
   private final ServiceOfferingRepository serviceRepository;
   private final StaffMemberRepository staffRepository;
+  private final BookingRepository bookingRepository;
   private final BusinessProperties business;
   private final Clock clock;
 
   public AvailabilityService(
       ServiceOfferingRepository serviceRepository,
       StaffMemberRepository staffRepository,
+      BookingRepository bookingRepository,
       BusinessProperties business,
       Clock clock) {
     this.serviceRepository = serviceRepository;
     this.staffRepository = staffRepository;
+    this.bookingRepository = bookingRepository;
     this.business = business;
     this.clock = clock;
   }
@@ -60,6 +64,25 @@ public class AvailabilityService {
   public AvailabilityResponse findFreeSlots(
       long serviceId, long staffId, LocalDate date, String timeZone) {
     ZoneId displayZone = timeZone == null ? business.timeZone() : parseZone(timeZone);
+    DayPlan plan = planDay(serviceId, staffId, date);
+    return new AvailabilityResponse(
+        serviceId,
+        staffId,
+        date,
+        business.timeZone().getId(),
+        displayZone.getId(),
+        plan.service().getDurationMinutes(),
+        plan.free().stream().map(slot -> toSlot(slot, displayZone)).toList());
+  }
+
+  /**
+   * Resolves the service and staff member and computes the slots of one day.
+   *
+   * @throws ResourceNotFoundException if the service or staff member is unknown or inactive
+   * @throws InvalidRequestException if the date is outside the booking horizon, or the staff member
+   *     does not provide the service
+   */
+  DayPlan planDay(long serviceId, long staffId, LocalDate date) {
     requireWithinHorizon(date);
     ServiceOffering service = findActiveService(serviceId);
     StaffMember staff = findActiveStaff(staffId);
@@ -68,26 +91,28 @@ public class AvailabilityService {
           "Staff member " + staffId + " does not provide service " + serviceId);
     }
 
+    Optional<TimeInterval> window = workingWindow(staff, date);
+    if (window.isEmpty()) {
+      return new DayPlan(service, staff, List.of(), List.of());
+    }
     Duration duration = Duration.ofMinutes(service.getDurationMinutes());
-    List<Slot> slots =
-        workingWindow(staff, date)
-            .map(
-                window ->
-                    SlotCalculator.freeSlots(
-                        window, duration, business.slotStep(), busyIntervals(), clock.instant()))
-            .orElse(List.of())
+    Instant now = clock.instant();
+    List<TimeInterval> booked =
+        bookingRepository
+            .findLiveForStaffBetween(staff.getId(), window.get().start(), window.get().end())
             .stream()
-            .map(slot -> toSlot(slot, displayZone))
+            .map(booking -> new TimeInterval(booking.getStartAt(), booking.getEndAt()))
             .toList();
+    return new DayPlan(
+        service,
+        staff,
+        SlotCalculator.freeSlots(window.get(), duration, business.slotStep(), List.of(), now),
+        SlotCalculator.freeSlots(window.get(), duration, business.slotStep(), booked, now));
+  }
 
-    return new AvailabilityResponse(
-        serviceId,
-        staffId,
-        date,
-        business.timeZone().getId(),
-        displayZone.getId(),
-        service.getDurationMinutes(),
-        slots);
+  /** The day of the business calendar an instant falls on. */
+  LocalDate businessDate(Instant instant) {
+    return LocalDate.ofInstant(instant, business.timeZone());
   }
 
   private void requireWithinHorizon(LocalDate date) {
@@ -120,11 +145,6 @@ public class AvailabilityService {
             });
   }
 
-  /** Bookings arrive with the bookings feature; until then the whole working window is free. */
-  private static List<TimeInterval> busyIntervals() {
-    return List.of();
-  }
-
   private ServiceOffering findActiveService(long id) {
     return serviceRepository
         .findById(id)
@@ -153,4 +173,16 @@ public class AvailabilityService {
     return new Slot(
         OffsetDateTime.ofInstant(slot.start(), zone), OffsetDateTime.ofInstant(slot.end(), zone));
   }
+
+  /**
+   * One day for one service and staff member.
+   *
+   * @param candidates every slot the working hours allow, ignoring existing bookings
+   * @param free the candidates that no live booking overlaps
+   */
+  record DayPlan(
+      ServiceOffering service,
+      StaffMember staff,
+      List<TimeInterval> candidates,
+      List<TimeInterval> free) {}
 }

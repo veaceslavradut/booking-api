@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import dev.radut.booking.config.BusinessProperties;
+import dev.radut.booking.domain.Booking;
 import dev.radut.booking.domain.Role;
 import dev.radut.booking.domain.ServiceOffering;
 import dev.radut.booking.domain.StaffMember;
@@ -14,6 +15,7 @@ import dev.radut.booking.dto.AvailabilityResponse;
 import dev.radut.booking.dto.AvailabilityResponse.Slot;
 import dev.radut.booking.exception.InvalidRequestException;
 import dev.radut.booking.exception.ResourceNotFoundException;
+import dev.radut.booking.repository.BookingRepository;
 import dev.radut.booking.repository.ServiceOfferingRepository;
 import dev.radut.booking.repository.StaffMemberRepository;
 import java.math.BigDecimal;
@@ -47,6 +49,7 @@ class AvailabilityServiceTest {
 
   @Mock private ServiceOfferingRepository serviceRepository;
   @Mock private StaffMemberRepository staffRepository;
+  @Mock private BookingRepository bookingRepository;
 
   private ServiceOffering haircut;
   private StaffMember anna;
@@ -57,6 +60,7 @@ class AvailabilityServiceTest {
     anna = new StaffMember(new User("anna@example.com", "{bcrypt}hash", "Anna", Role.STAFF));
     anna.replaceServices(List.of(haircut));
     anna.replaceWorkingHours(Map.of(DayOfWeek.MONDAY, range("09:00", "11:00")));
+    ReflectionTestUtils.setField(anna, "id", ANNA_ID);
   }
 
   private static ServiceOffering service(long id, String name, int minutes) {
@@ -73,6 +77,7 @@ class AvailabilityServiceTest {
     return new AvailabilityService(
         serviceRepository,
         staffRepository,
+        bookingRepository,
         new BusinessProperties(CHISINAU, Duration.ofMinutes(15), Period.ofDays(90)),
         Clock.fixed(Instant.parse(now), ZoneOffset.UTC));
   }
@@ -111,6 +116,30 @@ class AvailabilityServiceTest {
     assertThat(response.timeZone()).isEqualTo("Europe/Chisinau");
     assertThat(response.businessTimeZone()).isEqualTo("Europe/Chisinau");
     assertThat(response.durationMinutes()).isEqualTo(45);
+  }
+
+  @Test
+  void shouldLeaveOutSlotsOverlappingLiveBookings() {
+    // given: a booking 09:30-10:15 local, i.e. 07:30-08:15 UTC
+    givenHaircutWithAnna();
+    var customer = new User("c@example.com", "{bcrypt}hash", "Cora", Role.CUSTOMER);
+    var booking =
+        new Booking(
+            customer,
+            anna,
+            haircut,
+            Instant.parse("2026-12-07T07:30:00Z"),
+            Instant.parse("2026-12-07T08:15:00Z"),
+            new BigDecimal("30.00"));
+    when(bookingRepository.findLiveForStaffBetween(
+            ANNA_ID, Instant.parse("2026-12-07T07:00:00Z"), Instant.parse("2026-12-07T09:00:00Z")))
+        .thenReturn(List.of(booking));
+
+    // when
+    var response = service().findFreeSlots(HAIRCUT_ID, ANNA_ID, MONDAY, null);
+
+    // then: only 10:15-11:00 is left; 09:00-09:45 would overlap the booking at 09:30
+    assertThat(starts(response)).containsExactly("2026-12-07T10:15+02:00");
   }
 
   @Test
@@ -221,6 +250,7 @@ class AvailabilityServiceTest {
     return new AvailabilityService(
         serviceRepository,
         staffRepository,
+        bookingRepository,
         new BusinessProperties(CHISINAU, Duration.ofHours(1), Period.ofDays(90)),
         Clock.fixed(Instant.parse(now), ZoneOffset.UTC));
   }

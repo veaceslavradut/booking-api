@@ -14,4 +14,6 @@ public interface StaffMemberRepository extends JpaRepository<StaffMember, Long> 
   /** Loads the services and working hours in the same query, for slot calculation. */
   @EntityGraph(attributePaths = {"services", "workingHours"})
   Optional<StaffMember> findWithScheduleById(long id);
+
+  Optional<StaffMember> findByUserId(long userId);
 }

@@ -15,4 +15,9 @@ final class Callers {
         && authentication.getAuthorities().stream()
             .anyMatch(authority -> ADMIN_AUTHORITY.equals(authority.getAuthority()));
   }
+
+  /** The user id, which is the subject of the JWT (see {@code TokenService}). */
+  static long userId(Authentication authentication) {
+    return Long.parseLong(authentication.getName());
+  }
 }
